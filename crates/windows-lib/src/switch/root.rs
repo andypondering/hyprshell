@@ -243,8 +243,9 @@ impl SimpleComponent for SwitchRoot {
             SwitchRootInput::ClickedClient(id) => {
                 if self.open {
                     self.data.active.client = Some(id);
-                    self.open = false;
-                    self.close_switch(true);
+                    sender
+                        .input_sender()
+                        .emit(SwitchRootInput::CloseSwitch(true));
                 }
             }
             SwitchRootInput::ClickedWorkspace(id) => {
@@ -260,8 +261,9 @@ impl SimpleComponent for SwitchRoot {
                         workspace: id,
                         monitor,
                     };
-                    self.open = false;
-                    self.close_switch(true);
+                    sender
+                        .input_sender()
+                        .emit(SwitchRootInput::CloseSwitch(true));
                 }
             }
             SwitchRootInput::ReloadSwitch => {
