@@ -7,15 +7,15 @@ pub struct ExecBind {
     pub desc: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExecBindBehavior {
     /// Trigger on key press without repeating while the key remains held.
     PressOnce,
     Repeating,
     Release,
     TransparentReleaseIgnoringMods {
-        /// Only run if neither of these keysyms is still held.
-        unless_keys_down: Option<(&'static str, &'static str)>,
+        /// Only run if none of these keysyms is still held (empty: always run).
+        unless_keys_down: Vec<&'static str>,
     },
 }
 

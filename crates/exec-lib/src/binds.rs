@@ -66,7 +66,7 @@ pub fn apply_exec_bind(bind: &ExecBind) -> anyhow::Result<()> {
             })
             .collect(),
         key: bind.key.to_string(),
-        flags: flags_for_behavior(bind.behavior, desc),
+        flags: flags_for_behavior(&bind.behavior, desc),
         dispatcher,
     };
     trace!("binding exec: {binding:?}");
@@ -74,7 +74,7 @@ pub fn apply_exec_bind(bind: &ExecBind) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn flags_for_behavior(behavior: ExecBindBehavior, desc: String) -> Vec<Flag> {
+fn flags_for_behavior(behavior: &ExecBindBehavior, desc: String) -> Vec<Flag> {
     let mut flags = vec![Flag::AutoConsuming, Flag::Description(desc)];
     match behavior {
         ExecBindBehavior::PressOnce => {}
@@ -143,18 +143,23 @@ fn mods_from_mask(mask: u16) -> Vec<HyprlandMod> {
 
 fn dispatcher_for_bind(bind: &ExecBind, exec: String) -> Dispatch {
     let dispatcher = Dispatch::ExecCmd(exec, None);
-    if let ExecBindBehavior::TransparentReleaseIgnoringMods {
-        unless_keys_down: Some((left, right)),
-    } = bind.behavior
-    {
-        // Evaluate in Hyprland at the key release, before spawning the socket command.
-        // The Tab release must not close the switcher while Alt is still held.
-        Dispatch::Unimplemented(format!(
-            "function() if not hl.is_key_down(\"{left}\") and not hl.is_key_down(\"{right}\") then hl.dispatch({dispatcher}) end end"
-        ))
-    } else {
-        dispatcher
+    let ExecBindBehavior::TransparentReleaseIgnoringMods { unless_keys_down } = &bind.behavior
+    else {
+        return dispatcher;
+    };
+    if unless_keys_down.is_empty() {
+        return dispatcher;
     }
+    // Evaluate in Hyprland at the key release, before spawning the socket command.
+    // The key release must not close a switcher while any of these modifiers is still held.
+    let none_held = unless_keys_down
+        .iter()
+        .map(|key| format!("not hl.is_key_down(\"{key}\")"))
+        .collect::<Vec<_>>()
+        .join(" and ");
+    Dispatch::Unimplemented(format!(
+        "function() if {none_held} then hl.dispatch({dispatcher}) end end"
+    ))
 }
 
 #[cfg(test)]
@@ -168,7 +173,7 @@ mod tests {
             key: "Tab".into(),
             exec: String::new(),
             behavior: ExecBindBehavior::TransparentReleaseIgnoringMods {
-                unless_keys_down: Some(("Alt_L", "Alt_R")),
+                unless_keys_down: vec!["Alt_L", "Alt_R"],
             },
             desc: String::new(),
         };
@@ -189,7 +194,7 @@ mod tests {
     #[test]
     fn press_once_uses_normal_consuming_press_flags() {
         assert_eq!(
-            flags_for_behavior(ExecBindBehavior::PressOnce, "overview".into()),
+            flags_for_behavior(&ExecBindBehavior::PressOnce, "overview".into()),
             vec![Flag::AutoConsuming, Flag::Description("overview".into())]
         );
     }
@@ -197,7 +202,7 @@ mod tests {
     #[test]
     fn release_binding_has_no_repeat_or_transparent_flags() {
         assert_eq!(
-            flags_for_behavior(ExecBindBehavior::Release, "overview".into()),
+            flags_for_behavior(&ExecBindBehavior::Release, "overview".into()),
             vec![
                 Flag::AutoConsuming,
                 Flag::Description("overview".into()),
@@ -209,7 +214,7 @@ mod tests {
     #[test]
     fn switch_binding_flag_semantics_are_unchanged() {
         assert_eq!(
-            flags_for_behavior(ExecBindBehavior::Repeating, "switch".into()),
+            flags_for_behavior(&ExecBindBehavior::Repeating, "switch".into()),
             vec![
                 Flag::AutoConsuming,
                 Flag::Description("switch".into()),
@@ -218,8 +223,8 @@ mod tests {
         );
         assert_eq!(
             flags_for_behavior(
-                ExecBindBehavior::TransparentReleaseIgnoringMods {
-                    unless_keys_down: None
+                &ExecBindBehavior::TransparentReleaseIgnoringMods {
+                    unless_keys_down: vec![]
                 },
                 "switch release".into()
             ),
