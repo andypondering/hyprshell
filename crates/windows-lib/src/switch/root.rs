@@ -581,30 +581,20 @@ impl SwitchRoot {
                     if let Some(window) = window.upgrade() {
                         window.set_visible(false);
                     }
-                    if let Some(action) = switch_target.borrow_mut().take() {
-                        action.run();
-                    }
+                    run_after_hide(switch_target.borrow_mut().take());
                 });
                 *self.after_paint_handler.borrow_mut() = Some(id);
                 self.window.queue_draw();
             } else {
                 // No frame clock available: hide directly instead of waiting.
                 self.window.set_visible(false);
-                if let Some(action) = switch_target.borrow_mut().take() {
-                    action.run();
-                }
+                run_after_hide(switch_target.borrow_mut().take());
             }
         }
         #[cfg(not(feature = "live_windows"))]
         {
             self.window.set_visible(false);
-            // Defer execution to ensure window is hidden first
-            glib::idle_add_local(move || {
-                if let Some(action) = switch_target.borrow_mut().take() {
-                    action.run();
-                }
-                ControlFlow::Break
-            });
+            run_after_hide(switch_target.borrow_mut().take());
         }
     }
 
@@ -777,6 +767,16 @@ impl SwitchRoot {
             }
         }
     }
+}
+
+/// Runs the switch on the next main-loop turn, once the hidden surface's unmap reached Hyprland.
+// WARN run at once, the focus lands while the surface still holds exclusive keyboard focus, so
+// the window is raised but keyboard focus stays where it was.
+fn run_after_hide(action: Option<SwitchAction>) {
+    let Some(action) = action else {
+        return;
+    };
+    glib::idle_add_local_once(move || action.run());
 }
 
 enum SwitchAction {
